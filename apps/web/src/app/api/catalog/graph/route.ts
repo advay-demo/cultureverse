@@ -76,12 +76,19 @@ async function fetchWikipediaRelatedNodes(title: string): Promise<{
         ? rootPage.thumbnail?.source ?? rootPage.original?.source ?? null
         : rootPage.original?.source ?? rootPage.thumbnail?.source ?? null;
 
-    // 2. Pick promising cultural links (skip dates, lists, generic countries, Academy Awards spam)
-    const SKIP = /^(List of|Category:|Wikipedia:|Template:|Help:|Portal:|Academy Award|Golden Globe|BAFTA|British Film|American |United States|English|French|Japanese|\d{4}$|Box office|IMDb|Rotten Tomatoes|Metacritic|CinemaScore|DVD|Blu-ray)/i;
+    // 2. Filter out dates, awards, seasons, numbers, and generic network links — keep real cultural entities!
+    const SKIP = /^(List of|Category:|Wikipedia:|Template:|Help:|Portal:|Academy Award|Golden Globe|BAFTA|British Film|Emmy|Grammy|Oscar|\d+(st|nd|rd|th)\s|season\s+\d|series\s+\d|episode|\d{4}$|Box office|IMDb|Rotten Tomatoes|Metacritic|CinemaScore|DVD|Blu-ray|HBO|Netflix|Hulu|Disney|Amazon|BBC|CBS|NBC|Fox|Showtime|FX|AMC)/i;
     const candidateTitles = (rootPage.links ?? [])
       .map((l) => l.title)
-      .filter((t) => t.length >= 3 && t.length <= 48 && !SKIP.test(t) && !t.includes("(identifier)"))
-      .slice(0, 18);
+      .filter(
+        (t) =>
+          t.length >= 3 &&
+          t.length <= 48 &&
+          !SKIP.test(t) &&
+          !/season \d|award|emmy|grammy|oscar|episode|\(TV series\)$/i.test(t) &&
+          !t.includes("(identifier)"),
+      )
+      .slice(0, 26);
 
     if (candidateTitles.length === 0) {
       return {
@@ -141,6 +148,36 @@ async function fetchWikipediaRelatedNodes(title: string): Promise<{
     };
   } catch {
     return { rootSummary: null, rootYear: null, rootArt: null, rootUrl: null, related: [] };
+  }
+}
+
+async function fetchTvMazeCast(term: string): Promise<{ name: string; character: string; portrait: string | null; url: string }[]> {
+  try {
+    const searchRes = await fetch(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(term)}`, {
+      next: { revalidate: 3600 },
+    });
+    if (!searchRes.ok) return [];
+    const results = (await searchRes.json()) as { show: { id: number; name: string } }[];
+    const top = results[0]?.show;
+    if (!top) return [];
+
+    const castRes = await fetch(`https://api.tvmaze.com/shows/${top.id}/cast`, {
+      next: { revalidate: 3600 },
+    });
+    if (!castRes.ok) return [];
+    const cast = (await castRes.json()) as {
+      person: { name: string; url?: string; image?: { original?: string; medium?: string } | null };
+      character?: { name?: string };
+    }[];
+
+    return cast.slice(0, 6).map((c) => ({
+      name: c.person.name,
+      character: c.character?.name ?? "Cast",
+      portrait: c.person.image?.original ?? c.person.image?.medium ?? null,
+      url: c.person.url ?? "",
+    }));
+  } catch {
+    return [];
   }
 }
 
@@ -234,7 +271,7 @@ export async function GET(request: NextRequest) {
   // 2. LIVE UNIVERSAL CONSTELLATION for ANY movie, TV show, album, song, artist, or book!
   const term = rawQ || startSlug.replace(/-/g, " ") || "Interstellar";
 
-  const [wiki, films, shows, albums, songs, artists, books] = await Promise.all([
+  const [wiki, films, shows, albums, songs, artists, books, tvCast] = await Promise.all([
     fetchWikipediaRelatedNodes(term),
     searchWikipediaFilms(term, 4),
     searchTvMaze(term, 3),
@@ -242,6 +279,7 @@ export async function GET(request: NextRequest) {
     searchItunesMusic(term, "song", 5),
     searchDeezerArtists(term, 3),
     searchOpenLibraryBooks(term, 3),
+    fetchTvMazeCast(term),
   ]);
 
   // Choose best root item matching the exact term across all sources
@@ -334,6 +372,34 @@ export async function GET(request: NextRequest) {
       provenance: edge.isFactual ? "WIKIDATA" : "INFERRED_RULE",
       explanation: edge.explanation,
     });
+  }
+
+  // Real factual TV cast members (via TVMaze — e.g. White Lotus cast portraits!)
+  if (exactRoot?.kind === "TV_SHOW" || tvCast.length > 0 && shows.some((s) => s.title.toLowerCase().includes(term.toLowerCase()))) {
+    for (const member of tvCast) {
+      addNode(
+        {
+          id: `tvcast:${slugify(member.name)}`,
+          title: member.name,
+          kind: "PERSON",
+          subtitle: `Cast · ${member.character}`,
+          summary: `Portrays ${member.character} in ${rootNode.title}.`,
+          year: null,
+          artworkUrl: member.portrait,
+          isLowResPoster: false,
+          source: "TVMAZE",
+          sourceUrl: member.url || null,
+          depth: 1,
+        },
+        {
+          relationshipType: "STARS",
+          label: "Cast Member",
+          isFactual: true,
+          confidence: 0.96,
+          explanation: `Credited cast member playing ${member.character} in "${rootNode.title}" (via TVMaze).`,
+        },
+      );
+    }
   }
 
   // Factual Wikipedia cross-references (directors, composers, source books, related films!)

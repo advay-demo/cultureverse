@@ -184,12 +184,12 @@ export function RabbitHoleExplorer() {
             <option value={3}>3 Hops</option>
           </select>
 
-          <div style={{ display: "flex", gap: "0.3rem" }}>
+          <div className="segmented" role="group" aria-label="Filter link type">
             {(["all", "factual", "inferred"] as const).map((fm) => (
               <button
                 key={fm}
                 type="button"
-                className={`pg-chip ${factMode === fm ? "is-active" : ""}`}
+                className={factMode === fm ? "is-active" : undefined}
                 onClick={() => setFactMode(fm)}
               >
                 {fm === "all" ? "All" : fm === "factual" ? "Factual" : "Inferred"}
@@ -199,7 +199,7 @@ export function RabbitHoleExplorer() {
 
           <DataSourceBadge
             mode="live"
-            label={graph?.mode === "live-universal" ? "LIVE UNIVERSAL GRAPH" : "CURATED + LIVE"}
+            label={graph?.mode === "live-universal" ? "Live graph" : "Curated + live"}
           />
         </div>
 
@@ -367,7 +367,7 @@ export function RabbitHoleExplorer() {
               <p className="cv-kicker" style={{ marginBottom: "0.5rem" }}>
                 Connected Threads ({connectedEdges.length})
               </p>
-              <div style={{ display: "grid", gap: "0.4rem", maxHeight: "12rem", overflowY: "auto" }}>
+              <div style={{ display: "grid", gap: "0", maxHeight: "13rem", overflowY: "auto", paddingRight: "0.25rem" }}>
                 {connectedEdges.map((edge) => {
                   const otherId = edge.source === selectedNode.id ? edge.target : edge.source;
                   const other = graph?.nodes.find((n) => n.id === otherId);
@@ -378,10 +378,14 @@ export function RabbitHoleExplorer() {
                       className={`cosmos-edge-btn ${!edge.isFactual ? "cosmos-edge-btn--inf" : ""}`}
                       onClick={() => setSelectedEdgeId(edge.id)}
                     >
-                      <span>{other?.title ?? edge.label}</span>
-                      <span style={{ color: edge.isFactual ? "#38bdf8" : "#f59e0b" }}>
-                        {edge.isFactual ? "FACT" : "INF"}
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {other?.title ?? edge.label}
                       </span>
+                      <span
+                        className="edge-dot"
+                        title={edge.isFactual ? "Factual link" : "Inferred echo"}
+                        style={{ background: edge.isFactual ? "#38bdf8" : "#f59e0b" }}
+                      />
                     </button>
                   );
                 })}
