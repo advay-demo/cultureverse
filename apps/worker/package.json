@@ -1,0 +1,26 @@
+{
+  "name": "@cultureverse/worker",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@cultureverse/db": "workspace:*",
+    "@cultureverse/types": "workspace:*",
+    "@cultureverse/validation": "workspace:*",
+    "bullmq": "^5.45.0",
+    "dotenv": "^16.4.7"
+  },
+  "devDependencies": {
+    "@cultureverse/config": "workspace:*",
+    "@types/node": "^20.19.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.0",
+    "vitest": "^3.1.1"
+  }
+}

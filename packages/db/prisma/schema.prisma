@@ -1,0 +1,452 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EntityKind {
+  MOVIE
+  TV_SHOW
+  ALBUM
+  TRACK
+  PERSON
+  ORGANIZATION
+  GENRE
+  MOOD
+  COUNTRY
+  MOVEMENT
+}
+
+enum RelationshipType {
+  DIRECTED_BY
+  WRITTEN_BY
+  COMPOSED_BY
+  PERFORMED_BY
+  STARS
+  CINEMATOGRAPHY_BY
+  FEATURES_TRACK
+  PART_OF_ALBUM
+  SOUNDTRACK_OF
+  BELONGS_TO_GENRE
+  SET_IN
+  ORIGINATED_IN
+  PART_OF_MOVEMENT
+  HAS_MOOD
+  INFLUENCED_BY
+  SIMILAR_ATMOSPHERE
+  RELATED_MOOD
+  CULTURAL_ECHO
+}
+
+enum ProvenanceSource {
+  SEED
+  TMDB
+  MUSICBRAINZ
+  WIKIDATA
+  EDITORIAL
+  INFERRED_RULE
+}
+
+enum LibraryStatus {
+  SAVED
+  CONSUMED
+}
+
+enum ActivityType {
+  VIEW
+  SEARCH
+  GRAPH_EXPAND
+  SAVE
+  CONSUME
+  CAPSULE_ADD
+  TRAIL_SAVE
+  AFTERHOURS_PICK
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum AccentTone {
+  paper
+  acid
+  orange
+  pink
+  blue
+  violet
+}
+
+enum IngestionStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+}
+
+model Entity {
+  id             String           @id @default(cuid())
+  slug           String           @unique
+  kind           EntityKind
+  title          String
+  subtitle       String?
+  summary        String?
+  year           Int?
+  decade         Int?
+  runtimeMinutes Int?
+  artworkUrl     String?
+  accentTone     AccentTone       @default(paper)
+  provenance     ProvenanceSource @default(SEED)
+  sourceUrl      String?
+  metadata       Json             @default("{}")
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  externalIds     MediaExternalId[]
+  outgoingEdges   Relationship[]    @relation("SourceEntity")
+  incomingEdges   Relationship[]    @relation("TargetEntity")
+  mediaCredits    Credit[]          @relation("MediaEntity")
+  personCredits   Credit[]          @relation("PersonEntity")
+  entityGenres    EntityGenre[]
+  entityMoods     EntityMood[]
+  entityCountries EntityCountry[]
+  libraryEntries  UserLibrary[]
+  activityEntries UserActivity[]
+  capsuleItems    CapsuleItem[]
+  trailSteps      TrailStep[]
+  recommendations Recommendation[]
+
+  @@index([kind, decade])
+  @@index([title])
+  @@index([decade])
+  @@index([updatedAt])
+  @@map("entities")
+}
+
+model Relationship {
+  id               String           @id @default(cuid())
+  sourceEntityId   String           @map("source_entity_id")
+  targetEntityId   String           @map("target_entity_id")
+  relationshipType RelationshipType @map("relationship_type")
+  isFactual        Boolean          @default(true) @map("is_factual")
+  confidence       Float            @default(1.0)
+  provenance       ProvenanceSource @default(SEED)
+  explanation      String
+  sourceUrl        String?          @map("source_url")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+
+  sourceEntity Entity @relation("SourceEntity", fields: [sourceEntityId], references: [id], onDelete: Cascade)
+  targetEntity Entity @relation("TargetEntity", fields: [targetEntityId], references: [id], onDelete: Cascade)
+
+  @@unique([sourceEntityId, targetEntityId, relationshipType])
+  @@index([sourceEntityId, relationshipType])
+  @@index([targetEntityId, relationshipType])
+  @@index([isFactual, confidence])
+  @@map("relationships")
+}
+
+model MediaExternalId {
+  id         String           @id @default(cuid())
+  entityId   String           @map("entity_id")
+  provider   ProvenanceSource
+  externalId String           @map("external_id")
+  sourceUrl  String?          @map("source_url")
+  rawHash    String?          @map("raw_hash")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+  createdAt  DateTime         @default(now()) @map("created_at")
+
+  entity Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, externalId])
+  @@index([entityId])
+  @@map("media_external_ids")
+}
+
+model Credit {
+  id             String  @id @default(cuid())
+  mediaEntityId  String  @map("media_entity_id")
+  personEntityId String  @map("person_entity_id")
+  role           String
+  billingOrder   Int?    @map("billing_order")
+  characterName  String? @map("character_name")
+
+  mediaEntity  Entity @relation("MediaEntity", fields: [mediaEntityId], references: [id], onDelete: Cascade)
+  personEntity Entity @relation("PersonEntity", fields: [personEntityId], references: [id], onDelete: Cascade)
+
+  @@unique([mediaEntityId, personEntityId, role])
+  @@index([personEntityId])
+  @@map("credits")
+}
+
+model Genre {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  name        String        @unique
+  description String?
+  entities    EntityGenre[]
+
+  @@map("genres")
+}
+
+model EntityGenre {
+  entityId String @map("entity_id")
+  genreId  String @map("genre_id")
+
+  entity Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  genre  Genre  @relation(fields: [genreId], references: [id], onDelete: Cascade)
+
+  @@id([entityId, genreId])
+  @@index([genreId])
+  @@map("entity_genres")
+}
+
+model Mood {
+  id          String       @id @default(cuid())
+  slug        String       @unique
+  label       String       @unique
+  prompt      String
+  eyebrow     String
+  description String
+  accentTone  AccentTone   @default(acid) @map("accent_tone")
+  artLabel    String       @map("art_label")
+  sortOrder   Int          @default(0) @map("sort_order")
+  entities    EntityMood[]
+
+  @@map("moods")
+}
+
+model EntityMood {
+  entityId String @map("entity_id")
+  moodId   String @map("mood_id")
+  weight   Float  @default(1.0)
+  source   ProvenanceSource @default(SEED)
+
+  entity Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  mood   Mood   @relation(fields: [moodId], references: [id], onDelete: Cascade)
+
+  @@id([entityId, moodId])
+  @@index([moodId, weight])
+  @@map("entity_moods")
+}
+
+model Country {
+  id       String          @id @default(cuid())
+  code     String          @unique
+  name     String          @unique
+  region   String?
+  entities EntityCountry[]
+
+  @@map("countries")
+}
+
+model EntityCountry {
+  entityId  String  @map("entity_id")
+  countryId String  @map("country_id")
+  isPrimary Boolean @default(true) @map("is_primary")
+
+  entity  Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  country Country @relation(fields: [countryId], references: [id], onDelete: Cascade)
+
+  @@id([entityId, countryId])
+  @@index([countryId])
+  @@map("entity_countries")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  displayName  String   @map("display_name")
+  passwordHash String   @map("password_hash")
+  role         UserRole @default(USER)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  sessions        Session[]
+  library         UserLibrary[]
+  activity        UserActivity[]
+  capsules        Capsule[]
+  trails          Trail[]
+  following       Follow[]         @relation("Follower")
+  followers       Follow[]         @relation("Following")
+  recommendations Recommendation[]
+
+  @@map("users")
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model UserLibrary {
+  id        String        @id @default(cuid())
+  userId    String        @map("user_id")
+  entityId  String        @map("entity_id")
+  status    LibraryStatus
+  note      String?
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entity Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entityId])
+  @@index([userId, status])
+  @@map("user_library")
+}
+
+model UserActivity {
+  id           String       @id @default(cuid())
+  userId       String       @map("user_id")
+  entityId     String?      @map("entity_id")
+  activityType ActivityType @map("activity_type")
+  metadata     Json         @default("{}")
+  createdAt    DateTime     @default(now()) @map("created_at")
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entity Entity? @relation(fields: [entityId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([userId, activityType])
+  @@map("user_activity")
+}
+
+model Capsule {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  curatorId   String     @map("curator_id")
+  title       String
+  description String
+  coverText   String     @map("cover_text")
+  accentTone  AccentTone @default(acid) @map("accent_tone")
+  isPublic    Boolean    @default(true) @map("is_public")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  curator User          @relation(fields: [curatorId], references: [id], onDelete: Cascade)
+  items   CapsuleItem[]
+
+  @@index([isPublic, updatedAt])
+  @@index([curatorId])
+  @@map("capsules")
+}
+
+model CapsuleItem {
+  id        String  @id @default(cuid())
+  capsuleId String  @map("capsule_id")
+  entityId  String  @map("entity_id")
+  position  Int
+  note      String?
+
+  capsule Capsule @relation(fields: [capsuleId], references: [id], onDelete: Cascade)
+  entity  Entity  @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([capsuleId, entityId])
+  @@index([capsuleId, position])
+  @@map("capsule_items")
+}
+
+model Trail {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  title       String
+  description String?
+  isPublic    Boolean  @default(false) @map("is_public")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user  User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps TrailStep[]
+
+  @@index([userId, createdAt])
+  @@map("trails")
+}
+
+model TrailStep {
+  id                   String  @id @default(cuid())
+  trailId              String  @map("trail_id")
+  entityId             String  @map("entity_id")
+  position             Int
+  note                 String?
+  relationshipFromPrev String? @map("relationship_from_prev")
+
+  trail  Trail  @relation(fields: [trailId], references: [id], onDelete: Cascade)
+  entity Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@unique([trailId, position])
+  @@map("trail_steps")
+}
+
+model Follow {
+  followerId  String   @map("follower_id")
+  followingId String   @map("following_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  follower  User @relation("Follower", fields: [followerId], references: [id], onDelete: Cascade)
+  following User @relation("Following", fields: [followingId], references: [id], onDelete: Cascade)
+
+  @@id([followerId, followingId])
+  @@map("follows")
+}
+
+model Recommendation {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  entityId  String   @map("entity_id")
+  moodSlug  String?  @map("mood_slug")
+  score     Float
+  reason    String
+  breakdown Json     @default("[]")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  entity Entity @relation(fields: [entityId], references: [id], onDelete: Cascade)
+
+  @@index([moodSlug, score])
+  @@index([userId, createdAt])
+  @@map("recommendations")
+}
+
+model IngestionJob {
+  id               String           @id @default(cuid())
+  provider         ProvenanceSource
+  jobType          String           @map("job_type")
+  targetExternalId String           @map("target_external_id")
+  status           IngestionStatus  @default(QUEUED)
+  attempts         Int              @default(0)
+  errorMessage     String?          @map("error_message")
+  payload          Json             @default("{}")
+  createdAt        DateTime         @default(now()) @map("created_at")
+  updatedAt        DateTime         @updatedAt @map("updated_at")
+  completedAt      DateTime?        @map("completed_at")
+
+  @@index([status, updatedAt])
+  @@index([provider, targetExternalId])
+  @@map("ingestion_jobs")
+}
+
+model ProviderCache {
+  id        String           @id @default(cuid())
+  provider  ProvenanceSource
+  cacheKey  String           @unique @map("cache_key")
+  payload   Json
+  expiresAt DateTime         @map("expires_at")
+  createdAt DateTime         @default(now()) @map("created_at")
+  updatedAt DateTime         @updatedAt @map("updated_at")
+
+  @@index([expiresAt])
+  @@map("provider_cache")
+}

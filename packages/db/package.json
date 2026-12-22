@@ -1,0 +1,38 @@
+{
+  "name": "@cultureverse/db",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./seed-data": {
+      "types": "./dist/seed-data.d.ts",
+      "default": "./dist/seed-data.js"
+    }
+  },
+  "scripts": {
+    "generate": "prisma generate --schema prisma/schema.prisma",
+    "push": "prisma db push --schema prisma/schema.prisma",
+    "migrate:dev": "prisma migrate dev --schema prisma/schema.prisma",
+    "migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
+    "apply:indexes": "prisma db execute --schema prisma/schema.prisma --file prisma/sql/indexes.sql",
+    "seed": "tsx prisma/seed.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@cultureverse/types": "workspace:*",
+    "@prisma/client": "^6.6.0"
+  },
+  "devDependencies": {
+    "@cultureverse/config": "workspace:*",
+    "@types/node": "^20.19.0",
+    "prisma": "^6.6.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.0"
+  }
+}

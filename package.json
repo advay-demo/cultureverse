@@ -1,0 +1,27 @@
+{
+  "name": "cultureverse",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "pnpm run build:packages && pnpm --filter @cultureverse/api build && pnpm --filter @cultureverse/worker build && pnpm --filter @cultureverse/web build",
+    "build:packages": "pnpm --filter @cultureverse/types build && pnpm --filter @cultureverse/validation build && pnpm --filter @cultureverse/db build",
+    "dev": "pnpm --filter @cultureverse/web dev",
+    "dev:api": "pnpm --filter @cultureverse/api dev",
+    "dev:worker": "pnpm --filter @cultureverse/worker dev",
+    "dev:web": "pnpm --filter @cultureverse/web dev",
+    "lint": "pnpm --filter @cultureverse/web lint",
+    "typecheck": "pnpm run build:packages && pnpm --filter @cultureverse/api typecheck && pnpm --filter @cultureverse/worker typecheck && pnpm --filter @cultureverse/web typecheck",
+    "test": "pnpm --filter @cultureverse/api test && pnpm --filter @cultureverse/worker test",
+    "db:generate": "pnpm --filter @cultureverse/db generate",
+    "db:push": "pnpm --filter @cultureverse/db push",
+    "db:migrate": "pnpm --filter @cultureverse/db migrate:dev",
+    "db:seed": "pnpm --filter @cultureverse/db seed",
+    "db:indexes": "pnpm --filter @cultureverse/db apply:indexes",
+    "docker:up": "docker compose up -d",
+    "docker:down": "docker compose down"
+  }
+}
